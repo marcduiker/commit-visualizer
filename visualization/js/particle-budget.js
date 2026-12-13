@@ -1,98 +1,97 @@
-// ParticleBudget — sizes the firework bursts to the data, so a single repo and
-// a whole org both fit the particle pool without dropping bursts.
+// ParticleBudget — burst sizes and particle lifetimes, fitted to the data so a
+// single repo and a whole org both fit the particle pool.
 //
-// For the two years on screen it estimates how many particles would be alive
-// at each moment of playback at full burst size (log-scaled by the commit's
-// changed lines, 10..120 particles). It then picks one scale factor that keeps
-// the 99th percentile of that demand within the budget. Every burst on screen
-// shares the factor, so a bigger change still means a bigger burst; only the
-// overall density adapts. The factor is recomputed when the years or the
-// playback speed change. Pure logic, no p5 dependencies.
+// Burst size is a fixed rule that never changes with the data: 20 particles
+// per digit of the commit's changed lines (1–9 lines: 20, 10–99: 40,
+// 100–999: 60, 1,000–9,999: 80, 10,000+: 100).
+//
+// What adapts is how long particles live. For the two years on screen at the
+// current playback speed, the budget estimates how many particles are alive at
+// each moment and picks one life scale (at most 1) that keeps the 99th
+// percentile of that within the budget. Busy data gives shorter-lived bursts,
+// not smaller ones. The life scale is recomputed when the years or the speed
+// change. Pure logic, no p5 dependencies.
 
-const PARTICLE_LIFE_MIN = 0.8; // seconds, see Firework
+const PARTICLE_LIFE_MIN = 0.8;  // seconds at life scale 1
 const PARTICLE_LIFE_MAX = 2.2;
-const BURST_MIN = 2;           // every commit stays visible
-const DEMAND_BIN = 0.05;       // seconds per sample of the demand curve
-const DEMAND_QUANTILE = 0.99;  // the rarest 1% of moments may overflow
-const SECONDS_PER_YEAR = 60;   // playback length of a year at speed 1
+const PARTICLES_PER_DIGIT = 20;
+const MAX_DIGITS = 5;           // 10,000+ lines: 100 particles
+const LIFE_SCALE_MIN = 0.1;     // shortest lives: 0.08..0.22 s
+const DEMAND_BIN = 0.05;        // seconds per sample of the demand curve
+const DEMAND_QUANTILE = 0.99;   // the rarest 1% of moments may overflow
+const SECONDS_PER_YEAR = 60;    // playback length of a year at speed 1
 
-// Unscaled burst size for a commit's changed lines.
-function baseBurstSize(magnitude) {
-  return Math.min(120, Math.max(10, 10 + Math.log10(magnitude + 1) * 30));
+// Particles for a commit's changed lines: 20 per digit, 20..100.
+function burstSizeFor(lines) {
+  const digits = String(Math.max(0, Math.floor(lines))).length;
+  return PARTICLES_PER_DIGIT * Math.min(digits, MAX_DIGITS);
 }
 
-// Chance that a particle with a uniform random life is still alive at `age`.
-function aliveChance(age) {
-  if (age < PARTICLE_LIFE_MIN) return 1;
-  if (age > PARTICLE_LIFE_MAX) return 0;
-  return (PARTICLE_LIFE_MAX - age) / (PARTICLE_LIFE_MAX - PARTICLE_LIFE_MIN);
+// Chance that a particle is still alive at `age`, for a uniform random life
+// between lo and hi seconds.
+function aliveChance(age, lo, hi) {
+  if (age < lo) return 1;
+  if (age > hi) return 0;
+  return (hi - age) / (hi - lo);
 }
 
 class ParticleBudget {
   constructor(store, budget) {
     this.store = store;
     this.budget = budget;
-    this.scale = 1;
+    this.lifeScale = 1;
     this._key = null;
-    this._series = new Map(); // year -> { base: Float64Array, bursts: Float64Array }
   }
 
-  // Expected alive particles over a year's playback at speed 1, sampled every
-  // DEMAND_BIN seconds: `base` at full burst size, `bursts` as burst count.
-  series(year) {
-    if (this._series.has(year)) return this._series.get(year);
-    const n = Math.ceil((SECONDS_PER_YEAR + PARTICLE_LIFE_MAX) / DEMAND_BIN) + 1;
-    const base = new Float64Array(n);
-    const bursts = new Float64Array(n);
-    for (const c of this.store.commitsFor(year)) {
-      const t = c.fraction * SECONDS_PER_YEAR;
-      const size = baseBurstSize(c.magnitude);
-      for (let i = Math.ceil(t / DEMAND_BIN); i < n; i++) {
-        const w = aliveChance(i * DEMAND_BIN - t);
-        if (w === 0) break;
-        base[i] += size * w;
-        bursts[i] += w;
+  // The particle demand at the 99th-percentile moment of playback for these
+  // years, at this speed and life scale.
+  demand(years, speed, lifeScale) {
+    const lo = PARTICLE_LIFE_MIN * lifeScale;
+    const hi = PARTICLE_LIFE_MAX * lifeScale;
+    const duration = SECONDS_PER_YEAR / speed;
+    const n = Math.ceil((duration + hi) / DEMAND_BIN) + 1;
+    const alive = new Float64Array(n);
+    for (const y of years) {
+      for (const c of this.store.commitsFor(y)) {
+        const t = c.fraction * duration;
+        const size = burstSizeFor(c.magnitude);
+        for (let i = Math.ceil(t / DEMAND_BIN); i < n; i++) {
+          const w = aliveChance(i * DEMAND_BIN - t, lo, hi);
+          if (w === 0) break;
+          alive[i] += size * w;
+        }
       }
     }
-    const s = { base, bursts };
-    this._series.set(year, s);
-    return s;
+    alive.sort();
+    return alive[Math.floor((n - 1) * DEMAND_QUANTILE)];
   }
 
-  // Recomputes the scale for these years at this speed multiplier (1 = one
-  // year per minute). Faster playback packs more bursts into each second.
+  // Recomputes the life scale for these years at this speed multiplier
+  // (1 = one year per minute).
   update(years, speedMultiplier) {
     const speed = Math.max(0.05, speedMultiplier);
     const key = `${years.join(',')}|${speed.toFixed(2)}`;
-    if (key === this._key) return this.scale;
+    if (key === this._key) return this.lifeScale;
     this._key = key;
-
-    const parts = years.map((y) => this.series(y));
-    const n = parts.length ? parts[0].base.length : 0;
-    const base = new Float64Array(n);
-    const bursts = new Float64Array(n);
-    for (const p of parts) {
-      for (let i = 0; i < n; i++) { base[i] += p.base[i]; bursts[i] += p.bursts[i]; }
+    if (this.demand(years, speed, 1) <= this.budget) {
+      this.lifeScale = 1;
+      return 1;
     }
-    // Demand at scale s is at most speed * (s * base + BURST_MIN * bursts).
-    const demandAt = (s) => {
-      const d = Array.from(base, (b, i) => speed * (s * b + BURST_MIN * bursts[i])).sort((a, b) => a - b);
-      return d.length ? d[Math.floor((d.length - 1) * DEMAND_QUANTILE)] : 0;
-    };
-    if (demandAt(1) <= this.budget) {
-      this.scale = 1;
-    } else {
-      let lo = 0, hi = 1;
-      for (let k = 0; k < 20; k++) {
-        const mid = (lo + hi) / 2;
-        if (demandAt(mid) <= this.budget) lo = mid; else hi = mid;
-      }
-      this.scale = lo;
+    let lo = LIFE_SCALE_MIN, hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (this.demand(years, speed, mid) <= this.budget) lo = mid; else hi = mid;
     }
-    return this.scale;
+    this.lifeScale = lo;
+    return lo;
   }
 
   burstSize(magnitude) {
-    return Math.max(BURST_MIN, Math.round(baseBurstSize(magnitude) * this.scale));
+    return burstSizeFor(magnitude);
+  }
+
+  // A random particle life in seconds, at the current life scale.
+  particleLife() {
+    return (PARTICLE_LIFE_MIN + Math.random() * (PARTICLE_LIFE_MAX - PARTICLE_LIFE_MIN)) * this.lifeScale;
   }
 }

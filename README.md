@@ -235,16 +235,35 @@ that point in the year. The particle colors show the commit's kind:
 - **Red**: AI-assisted (these bursts also crackle)
 - **Blue**: bot
 
-The more lines a commit changed, the more particles its burst has and the
-faster they fly. Firework size is relative to how busy the data is. With a lot
-of commits, every burst gets fewer particles, so a whole org stays as readable
-as a single repository. Particles are see-through, so where many overlap the
-burst looks brighter.
+Every commit is one firework. A firework has 20 particles for every digit in
+the number of lines that commit changed (insertions plus deletions):
+
+| Lines changed | Particles |
+|---|---|
+| 0–9 | 20 |
+| 10–99 | 40 |
+| 100–999 | 60 |
+| 1,000–9,999 | 80 |
+| 10,000 or more | 100 |
+
+These counts are fixed: they don't depend on the data or the playback speed.
+The more lines changed, the faster the particles fly as well.
+
+Particles live 0.8 to 2.2 seconds. When many commits overlap, that life is
+shortened by one factor shared by every firework on screen, so busy data
+doesn't run out of particles and bursts just fade sooner. The factor is worked
+out from the two years shown and the playback speed (see `DEMAND_QUANTILE`
+under [Settings in the code](#settings-in-the-code)), and the info panel (**i**)
+shows the current particle life. For the dapr org sample data at 1× speed,
+particles live about 0.4 to 1.1 seconds.
+
+Particles are see-through, so where many overlap the burst looks brighter.
 
 **Year** (large, above the center). The year this clock shows.
 
 **Weekly counts** (below the center). For the week the hand is in:
 
+- `week N`: the week number, 1 to 52. Week 1 starts on 1 January.
 - `N human · N ai · N bot`: the number of commits of each kind.
 - `N lines changed`: insertions plus deletions of all commits that week, for
   all kinds together.
@@ -294,9 +313,11 @@ the top of their files.
 | `MAX_PARTICLES` | `js/particle.js` | `12000` | The most particles on screen at once, for both clocks together. |
 | `PARTICLE_SIZE_MIN`, `PARTICLE_SIZE_MAX` | `js/particle.js` | `4.5`, `6.5` | A particle's diameter range in pixels when it is new. Particles shrink as they fade. |
 | `PARTICLE_ALPHA` | `js/particle.js` | `0.5` | A particle's opacity when it is new, from 0 to 1. Lower values make single sparks fainter and dense bursts stand out more. |
-| `PARTICLE_LIFE_MIN`, `PARTICLE_LIFE_MAX` | `js/particle-budget.js` | `0.8`, `2.2` | How long a particle lives, in seconds. |
-| `BURST_MIN` | `js/particle-budget.js` | `2` | The fewest particles a burst gets, so every commit stays visible. |
-| `DEMAND_QUANTILE` | `js/particle-budget.js` | `0.99` | How much of the playback must fit the particle budget. At `0.99`, the busiest 1% of moments may run out of particles, which gives the rest of the year bigger bursts. |
+| `PARTICLES_PER_DIGIT` | `js/particle-budget.js` | `20` | Particles per digit of a commit's changed lines. |
+| `MAX_DIGITS` | `js/particle-budget.js` | `5` | The digit count where burst size stops growing: at `5`, 10,000 lines or more gives the largest burst. |
+| `PARTICLE_LIFE_MIN`, `PARTICLE_LIFE_MAX` | `js/particle-budget.js` | `0.8`, `2.2` | How long a particle lives, in seconds, when the data is quiet enough for full-length lives. |
+| `LIFE_SCALE_MIN` | `js/particle-budget.js` | `0.1` | The shortest particle life allowed, as a fraction of the full life. If even this doesn't fit, the busiest moments get partial bursts. |
+| `DEMAND_QUANTILE` | `js/particle-budget.js` | `0.99` | How much of the playback must fit the particle budget. At `0.99`, the busiest 1% of moments may run out of particles, which lets particles live longer for the rest of the year. |
 | `SECONDS_PER_YEAR` | `js/particle-budget.js` | `60` | The playback length of one year at 1× speed, used to work out the particle budget. The playback speed itself is set in `js/transport.js` (`speed`). |
 
 ### Code layout
@@ -315,7 +336,7 @@ visualization/
   js/hand.js            the hand and its trail
   js/firework.js        one burst of particles
   js/particle.js        particles, the shared particle pool and batched drawing
-  js/particle-budget.js scales the burst sizes to the data
+  js/particle-budget.js burst sizes, and particle life fitted to the data
   js/tooltip.js         the commit details on hover
 ```
 

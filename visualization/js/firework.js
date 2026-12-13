@@ -2,8 +2,8 @@
 // particles it spawns (from the shared pool) and its own fade-out.
 
 class Firework {
-  // size: particle count, from ParticleBudget.burstSize().
-  constructor(x, y, commit, size) {
+  // budget: the ParticleBudget, for the burst size and particle lives.
+  constructor(x, y, commit, budget) {
     this.x = x;
     this.y = y;
     this.commit = commit;
@@ -14,9 +14,9 @@ class Firework {
     // commits.
     const rgb = KIND_RGB[commit.kind].join(',');
 
-    // Burst size comes from the budget (log of the changed lines, scaled to
-    // the data's density); speed from the changed lines; AI bursts jitter.
-    const count = size;
+    // Burst size: 20 particles per digit of the changed lines. Speed also
+    // grows with the changed lines; AI bursts jitter.
+    const count = budget.burstSize(commit.magnitude);
     const speed = constrain(60 + commit.magnitude * 0.15, 60, 320);
     for (let i = 0; i < count; i++) {
       const p = obtainParticle();
@@ -26,7 +26,7 @@ class Firework {
       p.reset(
         x, y,
         cos(a) * sp, sin(a) * sp,
-        random(PARTICLE_LIFE_MIN, PARTICLE_LIFE_MAX),
+        budget.particleLife(),
         rgb,
         random(PARTICLE_SIZE_MIN, PARTICLE_SIZE_MAX),
         commit.aiAssisted ? 0.3 : 0

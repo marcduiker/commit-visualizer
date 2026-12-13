@@ -110,8 +110,8 @@ function createInfo() {
     <p>Each clock face is one year of <b>${sourceLabel()}</b>. The hand sweeps
     round the year week by week, and every commit bursts as a firework on
     the rim at the moment it was made.</p>
-    <p><b>Commits</b>: the number of commits in a week. The more lines a
-    commit changed, the more particles its firework has.</p>
+    <p><b>Commits</b>: the number of commits in a week. Every commit is one
+    firework, so a week with 40 commits has 40 bursts.</p>
     <p><b>Commit kinds</b>:</p>
     <ul style="margin:0 0 8px;padding-left:18px">
       <li><span style="color:rgb(255,255,255)">human</span>: written by a person, with no sign of AI help.</li>
@@ -128,14 +128,27 @@ function createInfo() {
     its changed lines when the <i>hand</i> button is set to lines. Both scale
     against a busy week of the two years on screen (the 95th percentile);
     busier weeks reach full length.</p>
-    <p><b>Firework size</b> is relative: the number of particles per burst is
-    scaled to how busy the data is, so a whole org stays as readable as a
-    single repo.</p>
+    <p><b>Particles per firework</b>: 20 for every digit in the number of
+    lines that commit changed (insertions + deletions):</p>
+    <table style="margin:0 0 8px 12px;border-collapse:collapse">
+      <tr><td>0–9 lines</td><td style="padding-left:16px">20</td></tr>
+      <tr><td>10–99 lines</td><td style="padding-left:16px">40</td></tr>
+      <tr><td>100–999 lines</td><td style="padding-left:16px">60</td></tr>
+      <tr><td>1,000–9,999 lines</td><td style="padding-left:16px">80</td></tr>
+      <tr><td>10,000+ lines</td><td style="padding-left:16px">100</td></tr>
+    </table>
+    <p>Bigger changes also make the particles fly faster.</p>
+    <p><b>Particle life</b>: particles live 0.8–2.2 seconds, shortened when
+    many commits overlap so busy data doesn't run out of particles. The counts
+    above never change; busy data only makes the bursts fade sooner. Right now
+    particles live <b id="info-life"></b>.</p>
   `);
   panel.style('position', 'absolute');
   panel.style('top', '50px');
   panel.style('right', '16px');
   panel.style('max-width', '380px');
+  panel.style('max-height', 'calc(100vh - 120px)');
+  panel.style('overflow-y', 'auto');
   panel.style('padding', '14px 16px');
   panel.style('background', 'rgba(0,0,0,0.88)');
   panel.style('border', '1px solid #444');
@@ -148,6 +161,13 @@ function createInfo() {
 
   btn.mousePressed(() => {
     const open = panel.style('display') !== 'none';
+    if (!open) {
+      // The life scale changes with the years and speed: show its value.
+      const k = compare.budget.lifeScale;
+      select('#info-life').html(k >= 1
+        ? 'the full 0.8–2.2 s'
+        : `${(0.8 * k).toFixed(2)}–${(2.2 * k).toFixed(2)} s (×${k.toFixed(2)})`);
+    }
     panel.style('display', open ? 'none' : 'block');
   });
 }

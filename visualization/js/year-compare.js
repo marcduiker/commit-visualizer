@@ -15,8 +15,9 @@ class YearCompare {
     this.showTipLine = true;
     // What the hands and their trails show: 'commits' (default) or 'lines'.
     this.metric = 'commits';
-    // Burst sizes scaled to the data, so the particle pool is never exhausted
-    // (keeps 15% headroom for the rare peaks above the 99th percentile).
+    // Particle lives fitted to the data, so the particle pool is never
+    // exhausted (keeps 15% headroom for the rare peaks above the 99th
+    // percentile).
     this.budget = new ParticleBudget(store, MAX_PARTICLES * 0.85);
 
     // Year pickers (DOM selects), positioned under each clock face in layout().

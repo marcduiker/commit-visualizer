@@ -67,7 +67,7 @@ class ClockDial {
         const a = this.screenAngle(c.fraction);
         const x = this.cx + cos(a) * this.radius;
         const y = this.cy + sin(a) * this.radius;
-        this.fireworks.push(new Firework(x, y, c, budget.burstSize(c.magnitude)));
+        this.fireworks.push(new Firework(x, y, c, budget));
       }
     }
 
@@ -120,7 +120,8 @@ class ClockDial {
     pop();
   }
 
-  // Per-week commit counts inside the clock face, below the hand's center:
+  // The week number, then the per-week commit counts, inside the clock face
+  // below the hand's center:
   // human count in white, AI-assisted count in red, bot count in blue, and
   // below them the week's changed lines (insertions + deletions, all kinds).
   drawWeekCounts(transport) {
@@ -140,10 +141,18 @@ class ClockDial {
     textAlign(LEFT, CENTER);
     const totalW = parts.reduce((w, [t]) => w + textWidth(t), 0);
     const linesLabel = `${formatCount(b.lines)} lines changed`;
+    const weekLabel = `week ${transport.weekIndex() + 1}`;
     const pad = this.radius * 0.04;
-    const boxW = Math.max(totalW, textWidth(linesLabel)) + pad * 2;
-    this.drawLabelBg(this.cx, y + lineGap / 2, boxW, lineGap + this.radius * 0.055 + pad * 1.5);
+    const boxW = Math.max(totalW, textWidth(linesLabel), textWidth(weekLabel)) + pad * 2;
+    // One box behind the three lines: week, counts, lines changed.
+    this.drawLabelBg(this.cx, y, boxW, lineGap * 2 + this.radius * 0.055 + pad * 1.5);
     noStroke();
+    fill(255, 255, 255, 190);
+    textAlign(CENTER, CENTER);
+    textStyle(BOLD);
+    text(weekLabel, this.cx, y - lineGap);
+    textStyle(NORMAL);
+    textAlign(LEFT, CENTER);
     let x = this.cx - totalW / 2;
     for (const [t, r, g, bl, a] of parts) {
       fill(r, g, bl, a);
