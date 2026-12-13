@@ -23,6 +23,8 @@ let compare;
 let tooltip;
 let rawData;
 let dataError = null;
+let scrub;           // position slider, follows the hands during playback
+let scrubbing = false; // true while the user drags it
 
 const dataParam = new URLSearchParams(location.search).get('data') || 'commits.json';
 
@@ -73,9 +75,11 @@ function setup() {
   const metricBtn = mkBtn('hand: commits', () => {
     metricBtn.html(`hand: ${compare.toggleMetric()}`);
   });
-  const scrub = createSlider(0, 1000, 0, 0);
+  scrub = createSlider(0, 1000, 0, 0);
   scrub.style('width', '220px');
   scrub.input(() => transport.seek(scrub.value() / 1000));
+  scrub.elt.addEventListener('pointerdown', () => { scrubbing = true; });
+  window.addEventListener('pointerup', () => { scrubbing = false; });
   bar.child(scrub);
   const speed = createSlider(10, 300, 100, 0);
   speed.style('width', '90px');
@@ -193,6 +197,8 @@ function draw() {
   const dt = deltaTime / 1000;
   transport.update(dt);
   compare.update(dt);
+  // Keep the position slider on the hands' progress, unless it is being dragged.
+  if (!scrubbing) scrub.value(transport.dayFraction * 1000);
   compare.draw();
 
   if (!rawData) {

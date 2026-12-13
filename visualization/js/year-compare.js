@@ -1,6 +1,6 @@
 // YearCompare — layout manager for the dual-clock comparison. Owns two
 // ClockDials (one per selected year), the year pickers, the shared transport
-// wiring, the center delta readout and the optional tip-connecting line.
+// wiring, and the row of totals under each clock.
 
 class YearCompare {
   constructor(store, transport) {
@@ -12,7 +12,6 @@ class YearCompare {
     this.yearB = years[0] || years[1] || null;
     this.dialA = this.yearA !== null ? new ClockDial(0, 0, 100, this.yearA, store) : null;
     this.dialB = this.yearB !== null ? new ClockDial(0, 0, 100, this.yearB, store) : null;
-    this.showTipLine = true;
     // What the hands and their trails show: 'commits' (default) or 'lines'.
     this.metric = 'commits';
     // Particle lives fitted to the data, so the particle pool is never
@@ -93,17 +92,6 @@ class YearCompare {
     if (this.dialA) this.dialA.draw(this.transport, this.metric);
     if (this.dialB) this.dialB.draw(this.transport, this.metric);
 
-    // Faint elastic line connecting the two hand tips.
-    if (this.showTipLine && this.dialA && this.dialB) {
-      push();
-      stroke(255, 40);
-      strokeWeight(1);
-      drawingContext.setLineDash([4, 6]);
-      line(this.dialA.hand.tipX, this.dialA.hand.tipY, this.dialB.hand.tipX, this.dialB.hand.tipY);
-      drawingContext.setLineDash([]);
-      pop();
-    }
-
     // Cumulative commit counts (human / AI / bot) to the right of each year selector.
     if (this.dialA) this.drawCumulative(this.yearA, this.dialA, this.selectA);
     if (this.dialB) this.drawCumulative(this.yearB, this.dialB, this.selectB);
@@ -122,9 +110,13 @@ class YearCompare {
     const perCommit = ratios.length > 0
       ? formatCount(Math.round(ratios.reduce((a, r) => a + r, 0) / ratios.length))
       : '–';
+    // Same text size as the labels inside the clock face.
+    const size = dial.radius * 0.055;
+    const fontPx = `${Math.round(size)}px`;
+    if (select.elt.style.fontSize !== fontPx) select.style('font-size', fontPx);
     const top = dial.cy + dial.radius * 1.09 + 18; // the selector's top edge
-    const y = top + 12; // text baseline row, aligned with the selector
-    const GAP = 14; // between the parts of the row
+    const y = top + (select.elt.offsetHeight || 24) / 2; // text row, centered on the selector
+    const GAP = size * 1.1; // between the parts of the row
     const parts = [
       [`${c.human} human`, ...KIND_RGB.human, 200],
       [`${c.ai} ai`, ...KIND_RGB.ai, 200],
@@ -136,7 +128,7 @@ class YearCompare {
     push();
     noStroke();
     textAlign(LEFT, CENTER);
-    textSize(12);
+    textSize(size);
     const textW = parts.reduce((w, [t]) => w + textWidth(t), 0) + GAP * (parts.length - 1);
     const selectW = select.elt.offsetWidth || 70;
     const x0 = Math.round(dial.cx - (selectW + 20 + textW) / 2);

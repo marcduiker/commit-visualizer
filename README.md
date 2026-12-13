@@ -274,7 +274,7 @@ line inside the clock is the hand's trail: it keeps the length of every week
 the hand has passed, so by the end of the year it outlines the whole year.
 Both clocks use the same scale: a week as busy as the 95th-percentile week of
 the two years shown reaches full length, and busier weeks are capped at full
-length. A dashed line connects the tips of the two hands.
+length.
 
 **Row under each clock.** The year selector, followed by totals for the year
 up to the hand:
