@@ -1,5 +1,11 @@
 # Commit Visualizer
 
+[![One year of commits across the dapr org, 2025 next to 2026](media/commit-visualizer-dapr-2025-2026.png)](media/commit-visualizer-dapr-2025-2026.mp4)
+
+*One year of commits across the public repositories of the dapr org, 2025 next
+to 2026. Click the image to play the [video](media/commit-visualizer-dapr-2025-2026.mp4)
+(63 seconds).*
+
 Shows a year of git commits as a clock. A hand sweeps around the year week by
 week, and every commit bursts as a firework on the rim at the moment it was
 made. Two clocks side by side compare two years. Commits are colored by who
